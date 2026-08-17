@@ -11,14 +11,6 @@ const authRoutes = require("./routes/authRoutes");
 const fileRoutes = require("./routes/fileRoutes");
 const initSocket = require("./socket/socketHandler");
 
-// CORS must allow your deployed frontend origin, not just localhost
-const io = new Server(server, {
-  cors: {
-    origin: process.env.CLIENT_URL,
-    methods: ["GET", "POST"],
-    credentials: true
-  }
-});
 const app = express();
 const server = http.createServer(app);
 
@@ -38,8 +30,13 @@ app.use("/api/files", fileRoutes);
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 
 // ---------- Socket.io (with HTTPS in production, WebRTC signaling is encrypted via TLS) ----------
+// CORS must allow your deployed frontend origin, not just localhost
 const io = new Server(server, {
-  cors: { origin: process.env.CLIENT_URL || "*", methods: ["GET", "POST"] },
+  cors: {
+    origin: process.env.CLIENT_URL || "*",
+    methods: ["GET", "POST"],
+    credentials: true,
+  },
 });
 initSocket(io);
 

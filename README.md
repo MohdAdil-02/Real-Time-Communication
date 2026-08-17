@@ -1,28 +1,28 @@
-# 🎥 Real-Time Communication App
+# Real-Time Communication App
 
-A full-stack video conferencing platform with multi-user video calling, screen sharing, a collaborative whiteboard, file sharing, and live chat — built on WebRTC and Socket.io, secured with JWT authentication.
+Video calling (multi-user, WebRTC mesh) + screen sharing + collaborative whiteboard + file sharing + chat — with JWT authentication and an encrypted signaling channel.
 
-![Node.js](https://img.shields.io/badge/Node.js-v18%2B-339933?logo=node.js&logoColor=white)
-![React](https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black)
-![Socket.io](https://img.shields.io/badge/Socket.io-Realtime-010101?logo=socket.io&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-Database-47A248?logo=mongodb&logoColor=white)
-![WebRTC](https://img.shields.io/badge/WebRTC-Media-333333?logo=webrtc&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-blue)
+Self-hosted. No third-party media servers. Your video never touches the backend.
+
+```
+rtc-app/
+├── backend/     Node.js + Express + Socket.io + MongoDB
+└── frontend/    React + WebRTC + Socket.io-client
+```
 
 ---
 
-## Table of Contents
+## Table of contents
 
 - [Features](#features)
-- [Architecture](#architecture)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack)
 - [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
+- [Setup](#setup)
 - [Usage](#usage)
+- [Environment variables](#environment-variables)
 - [Security](#security)
-- [Roadmap / Production Notes](#roadmap--production-notes)
+- [Production checklist](#production-checklist)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -30,96 +30,48 @@ A full-stack video conferencing platform with multi-user video calling, screen s
 
 ## Features
 
-- 🔐 **JWT Authentication** — register/login with bcrypt-hashed passwords
-- 📹 **Multi-user video calling** — peer-to-peer WebRTC mesh (great for small rooms, up to ~6 people)
-- 🖥️ **Screen sharing** — swap your camera feed for your screen mid-call with no renegotiation flicker
-- 🎨 **Collaborative whiteboard** — draw together in real time on an HTML5 canvas
-- 📁 **File sharing** — upload and share files with everyone in the room
-- 💬 **Live chat** — text chat alongside your call
-- 🏠 **Rooms** — create a room and invite others via room ID/link
+| | |
+|---|---|
+| **Mesh video calling** | Every browser connects directly to every other browser in the room — fine for small rooms (up to ~6 people). |
+| **Screen sharing** | Uses `getDisplayMedia()`, then swaps the outgoing track on every peer connection (`replaceTrack`) — no renegotiation flicker. |
+| **Collaborative whiteboard** | HTML5 canvas; every stroke is broadcast over Socket.io and replayed live for everyone in the room. |
+| **File sharing** | Files upload through a protected REST endpoint (`multer`); the link is broadcast to the room instantly. |
+| **In-room chat** | Text messaging over the same authenticated socket connection. |
+| **JWT authentication** | Every socket connection is verified against a signed token before it can join a room. |
 
----
+## How it works
 
-## Architecture
+1. **Auth** — An Express REST API (`/api/auth`) issues a JWT on register/login. Passwords are hashed with bcrypt. The JWT is sent with every Socket.io connection and verified server-side before a socket can join a room.
+2. **Signaling** — The Node server relays SDP offers/answers and ICE candidates over Socket.io. That's the extent of its involvement — actual audio/video never touches the server.
+3. **Media** — Browsers open a direct WebRTC mesh with each other. Audio, video, and screen share flow peer to peer, encrypted end-to-end by DTLS-SRTP (mandatory in WebRTC, not optional).
+4. **Whiteboard & files** — Whiteboard strokes and file-share links are broadcast to the room over the same authenticated socket used for chat.
 
-```
-Browser A  ───┐                              ┌───  Browser B
-               │      WebRTC (DTLS-SRTP)      │
-               └───────── media (P2P) ────────┘
-               │                              │
-               │        Socket.io (signaling) │
-               └──────────────┐  ┌────────────┘
-                               ▼  ▼
-                        Node.js / Express
-                          Socket.io server
-                               │
-                          MongoDB (users)
-```
+## Tech stack
 
-- **Auth** — An Express REST API (`/api/auth`) issues a JWT on register/login. Passwords are hashed with bcrypt. The JWT is sent with every Socket.io connection and verified server-side before a socket can join a room.
-- **Video calling** — Each browser connects directly to every other browser in the room over WebRTC (mesh topology). The Node server only relays signaling messages (SDP offers/answers and ICE candidates) over Socket.io — actual audio/video never touches the server.
-- **Screen sharing** — Uses `getDisplayMedia()`, then swaps the outgoing video track on every existing peer connection via `replaceTrack`, avoiding renegotiation flicker.
-- **Whiteboard** — An HTML5 canvas broadcasts each stroke segment to the room via Socket.io, replaying it on every other participant's canvas.
-- **File sharing** — Files are uploaded through a protected REST endpoint (`multer`), stored on the server, and a link is broadcast to the room over Socket.io.
-- **Encryption**
-  - WebRTC media (audio/video/screen) is end-to-end encrypted by the browsers themselves (DTLS-SRTP) — mandatory in WebRTC, not optional.
-  - Signaling, auth, and file transfer are encrypted in transit via HTTPS/WSS once deployed behind TLS. Locally over `http://localhost` there's no TLS, which is normal for development.
-  - Passwords are hashed with bcrypt before storage; JWTs are signed (stored client-side, not in cookies, to keep the demo simple — swap for httpOnly cookies when hardening for production).
-
----
-
-## Tech Stack
-
-| Layer      | Technology |
-|------------|------------|
-| Frontend   | React, WebRTC, Socket.io-client |
-| Backend    | Node.js, Express, Socket.io |
-| Database   | MongoDB |
-| Auth       | JWT, bcrypt |
-| File uploads | Multer |
-
----
-
-## Project Structure
-
-```
-rtc-app/
-├── backend/     Node.js + Express + Socket.io + MongoDB
-│   ├── routes/       REST endpoints (e.g. /api/auth)
-│   ├── models/       Mongoose schemas
-│   ├── sockets/       Socket.io event handlers (signaling, chat, whiteboard)
-│   └── uploads/       Uploaded files (via multer)
-└── frontend/    React + WebRTC + Socket.io-client
-    ├── src/components/  Video grid, whiteboard, chat, file panel
-    └── src/pages/       Lobby, Room, Register/Login
-```
-
-> Folder layout above reflects the app's described architecture — check each directory for exact file names, as this may evolve over time.
-
----
+**Backend:** Node.js · Express · Socket.io · MongoDB · bcrypt · JWT · multer
+**Frontend:** React · WebRTC · Socket.io-client
 
 ## Prerequisites
 
 Install these once:
 
-1. **Node.js** (v18+) — [nodejs.org](https://nodejs.org)
+1. **Node.js** (v18+) — https://nodejs.org
 2. **MongoDB** — pick one:
-   - Local install: [MongoDB Community](https://www.mongodb.com/try/download/community)
-   - Free cloud cluster (easier): [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) — copy the connection string
-3. **VS Code** (recommended) — [code.visualstudio.com](https://code.visualstudio.com)
+   - Local install: https://www.mongodb.com/try/download/community, or
+   - Free cloud cluster: https://www.mongodb.com/cloud/atlas (copy the connection string)
 
----
+## Setup
 
-## Getting Started
-
-### 1. Clone the repository
+### 1. Clone and open the project
 
 ```bash
 git clone https://github.com/MohdAdil-02/Real-Time-Communication.git
 cd Real-Time-Communication
 ```
 
-### 2. Set up the backend
+Open two terminals — one for the backend, one for the frontend.
+
+### 2. Backend
 
 ```bash
 cd backend
@@ -127,7 +79,7 @@ npm install
 cp .env.example .env
 ```
 
-Fill in `backend/.env`:
+Fill in `.env`:
 
 ```env
 PORT=5000
@@ -136,17 +88,22 @@ JWT_SECRET=some_long_random_string
 CLIENT_URL=http://localhost:3000
 ```
 
-Start the backend:
+Start it:
 
 ```bash
 npm run dev
 ```
 
-You should see `✅ MongoDB connected` and `🚀 Server running on port 5000`.
+You should see:
 
-### 3. Set up the frontend
+```
+✅ MongoDB connected
+🚀 Server running on port 5000
+```
 
-Open a second terminal:
+### 3. Frontend
+
+In a second terminal:
 
 ```bash
 cd frontend
@@ -154,13 +111,13 @@ npm install
 cp .env.example .env
 ```
 
-Fill in `frontend/.env`:
+`.env`:
 
 ```env
 REACT_APP_API_URL=http://localhost:5000
 ```
 
-Start the frontend:
+Start it:
 
 ```bash
 npm start
@@ -168,67 +125,42 @@ npm start
 
 This opens `http://localhost:3000` automatically.
 
----
-
-## Environment Variables
-
-| Variable | Location | Description |
-|----------|----------|-------------|
-| `PORT` | backend | Port the Express/Socket.io server listens on |
-| `MONGO_URI` | backend | MongoDB connection string |
-| `JWT_SECRET` | backend | Secret used to sign JWTs |
-| `CLIENT_URL` | backend | Frontend origin, used for CORS |
-| `REACT_APP_API_URL` | frontend | Backend base URL the frontend talks to |
-
----
-
 ## Usage
 
 1. Register a user at `/register` — you'll land on the Lobby.
 2. Click **Create New Room** and note the room ID in the URL.
-3. Open the same URL in a second browser tab/window (or another device on the same network, using your machine's LAN IP instead of `localhost`), register/login as a second user, then **Join Room** with that ID.
+3. Open the same URL in a second browser tab, window, or device on the same network (use your machine's LAN IP instead of `localhost`), register or log in as a second user, then **Join Room** with that ID.
 4. Allow camera/mic permissions in both tabs — you should see both video feeds.
 5. Try **Share Screen**, the **Whiteboard** tab, and file sharing/chat in the side panel.
 
----
+## Environment variables
+
+| Variable | Where | Description |
+|---|---|---|
+| `PORT` | backend | Port the Express/Socket.io server listens on |
+| `MONGO_URI` | backend | MongoDB connection string |
+| `JWT_SECRET` | backend | Secret used to sign auth tokens — use a long random string |
+| `CLIENT_URL` | backend | Frontend origin, used for CORS and Socket.io |
+| `REACT_APP_API_URL` | frontend | Backend base URL the React app talks to |
 
 ## Security
 
-- Passwords hashed with **bcrypt** before storage.
-- **JWT**-based auth required to establish a Socket.io connection and join a room.
-- Media streams encrypted end-to-end via **DTLS-SRTP** (built into WebRTC).
-- Deploy behind **HTTPS/WSS** in production — most browsers require a secure origin for camera/mic access outside of `localhost`.
+- **Media** (audio/video/screen) is end-to-end encrypted by the browsers themselves via DTLS-SRTP — this is mandatory in WebRTC, not a setting to toggle.
+- **Passwords** are hashed with bcrypt before they're stored; JWTs are signed.
+- **Signaling, auth, and file transfer** are encrypted in transit via HTTPS/WSS once deployed behind TLS. Over `http://localhost` there's no TLS — that's expected for local development.
+- The JWT is currently kept in `localStorage` to keep setup simple. Swap it for an httpOnly cookie before hardening for production.
 
----
+## Production checklist
 
-## Roadmap / Production Notes
-
-- [ ] Deploy backend + frontend behind HTTPS (Nginx + Let's Encrypt, or Render/Railway/Vercel) so Socket.io upgrades to `wss://` automatically.
-- [ ] Replace the WebRTC mesh with an SFU (e.g. mediasoup, LiveKit, or Janus) for rooms larger than ~6 people, since mesh bandwidth grows O(n²).
+- [ ] Deploy backend and frontend behind HTTPS (e.g. Nginx + Let's Encrypt, or platforms like Render/Railway/Vercel) so Socket.io upgrades to `wss://` automatically — this is required for camera/mic access on non-localhost origins anyway.
+- [ ] For rooms larger than ~6 people, replace the WebRTC mesh with an SFU (e.g. mediasoup, LiveKit, or Janus) — mesh bandwidth grows O(n²).
 - [ ] Add a TURN server (e.g. coturn) alongside STUN for users behind restrictive NATs/firewalls.
 - [ ] Move the JWT from `localStorage` to an httpOnly cookie to reduce XSS risk.
 
----
-
 ## Contributing
 
-Contributions are welcome!
-
-1. Fork the repo
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Commit your changes (`git commit -m 'Add my feature'`)
-4. Push to the branch (`git push origin feature/my-feature`)
-5. Open a Pull Request
-
----
+Issues and pull requests are welcome. If you're proposing a larger change, open an issue first to discuss what you'd like to change.
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-## Author
-
-**Mohd Adil**
-[GitHub @MohdAdil-02](https://github.com/MohdAdil-02)
+No license specified yet — consider adding one (e.g. MIT) if you want others to reuse this freely.

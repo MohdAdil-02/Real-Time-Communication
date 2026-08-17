@@ -1,39 +1,29 @@
-import React from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Lobby from "./pages/Lobby";
-import Room from "./pages/Room";
+import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
+import LandingPage from "./pages/LandingPage";
+import Lobby from "./pages/Lobby"; // your existing component
 
-function PrivateRoute({ children }) {
-  const token = localStorage.getItem("token");
-  return token ? children : <Navigate to="/login" />;
+function LandingRoute() {
+  const navigate = useNavigate();
+  return (
+    <LandingPage
+      onAuthSuccess={(data) => {
+        localStorage.setItem("token", data.token);
+        navigate("/lobby");
+      }}
+    />
+  );
 }
 
-export default function App() {
+function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route
-          path="/lobby"
-          element={
-            <PrivateRoute>
-              <Lobby />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="/room/:roomId"
-          element={
-            <PrivateRoute>
-              <Room />
-            </PrivateRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/login" />} />
+        <Route path="/" element={<LandingRoute />} />
+        <Route path="/lobby" element={<Lobby />} />
+        {/* your other existing routes */}
       </Routes>
     </BrowserRouter>
   );
 }
+
+export default App;
